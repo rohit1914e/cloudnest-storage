@@ -1,0 +1,250 @@
+// CloudNest data model. PostgreSQL holds metadata only: names, sizes, permissions
+// and storage keys. File bytes live in S3-compatible object storage; no table has
+// a bytea column (a test asserts this). Constraints Prisma can't express (partial
+// unique names, quota and cycle checks, same-owner trees) are in the migration SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String   @id @default(cuid())
+  email         String   @unique
+  name          String
+  passwordHash  String
+  /// Bytes this account may store, counting every version and the trash.
+  quotaBytes    BigInt
+  /// Bytes of confirmed objects (all versions, including trashed files).
+  usedBytes     BigInt   @default(0)
+  /// Bytes held for uploads that have been started but not yet confirmed.
+  reservedBytes BigInt   @default(0)
+  createdAt     DateTime @default(now())
+
+  sessions      Session[]
+  folders       Folder[]
+  files         File[]
+  versions      FileVersion[] @relation("VersionOwner")
+  uploaded      FileVersion[] @relation("VersionUploader")
+  uploads       Upload[]      @relation("UploadOwner")
+  sharesOwned   Share[]       @relation("ShareOwner")
+  sharesGranted Share[]       @relation("ShareGrantee")
+  links         PublicLink[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RateLimit {
+  key         String   @id
+  windowStart DateTime
+  count       Int
+}
+
+model Folder {
+  id          String    @id @default(cuid())
+  ownerId     String
+  /// null means the owner's root ("My files").
+  parentId    String?
+  name        String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  trashedAt   DateTime?
+  /// Set on descendants when an ancestor folder is trashed, so restoring that
+  /// folder brings back exactly what was trashed with it.
+  trashRootId String?
+
+  owner    User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  parent   Folder?  @relation("FolderTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children Folder[] @relation("FolderTree")
+  files    File[]
+  shares   Share[]
+
+  @@index([ownerId, parentId])
+  @@index([trashRootId])
+}
+
+enum FileKind {
+  IMAGE
+  PDF
+  TEXT
+  AUDIO
+  VIDEO
+  DOCUMENT
+  ARCHIVE
+  OTHER
+}
+
+model File {
+  id               String    @id @default(cuid())
+  ownerId          String
+  folderId         String?
+  name             String
+  /// Content type and size of the current version.
+  mimeType         String
+  kind             FileKind
+  sizeBytes        BigInt
+  currentVersionId String?   @unique
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+  trashedAt        DateTime?
+  trashRootId      String?
+
+  owner          User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  folder         Folder?       @relation(fields: [folderId], references: [id], onDelete: Cascade)
+  currentVersion FileVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id])
+  versions       FileVersion[] @relation("FileVersions")
+  shares         Share[]
+  links          PublicLink[]
+
+  @@index([ownerId, folderId])
+  @@index([ownerId, updatedAt])
+  @@index([trashRootId])
+}
+
+model FileVersion {
+  id           String   @id @default(cuid())
+  fileId       String
+  /// Whose quota the bytes count against (the file owner).
+  ownerId      String
+  number       Int
+  /// Random object key in the bucket; never derived from user input.
+  storageKey   String   @unique
+  sizeBytes    BigInt
+  mimeType     String
+  etag         String?
+  uploadedById String
+  createdAt    DateTime @default(now())
+
+  file       File  @relation("FileVersions", fields: [fileId], references: [id], onDelete: Cascade)
+  currentOf  File? @relation("CurrentVersion")
+  owner      User  @relation("VersionOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  uploadedBy User  @relation("VersionUploader", fields: [uploadedById], references: [id], onDelete: Cascade)
+
+  @@unique([fileId, number])
+  @@index([ownerId, createdAt])
+}
+
+enum UploadStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  ABORTED
+  EXPIRED
+}
+
+model Upload {
+  id                String       @id @default(cuid())
+  /// Owner of the destination; the reservation counts against their quota.
+  ownerId           String
+  uploaderId        String
+  /// Destination folder (null = owner's root). Not a foreign key: a folder
+  /// deleted mid-upload makes the confirmation fail instead of silently moving.
+  folderId          String?
+  /// Set when this upload adds a new version to an existing file.
+  fileId            String?
+  name              String
+  mimeType          String
+  sizeBytes         BigInt
+  storageKey        String       @unique
+  multipartUploadId String?
+  partSize          Int?
+  status            UploadStatus @default(PENDING)
+  failureReason     String?
+  expiresAt         DateTime
+  createdAt         DateTime     @default(now())
+  completedAt       DateTime?
+
+  owner User @relation("UploadOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, status])
+  @@index([status, expiresAt])
+}
+
+enum ShareRole {
+  VIEWER
+  EDITOR
+}
+
+/// A grant of one file or one folder (and everything below it) to another account.
+model Share {
+  id          String    @id @default(cuid())
+  ownerId     String
+  granteeId   String
+  fileId      String?
+  folderId    String?
+  role        ShareRole
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  owner   User    @relation("ShareOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  grantee User    @relation("ShareGrantee", fields: [granteeId], references: [id], onDelete: Cascade)
+  file    File?   @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  folder  Folder? @relation(fields: [folderId], references: [id], onDelete: Cascade)
+
+  @@unique([granteeId, fileId])
+  @@unique([granteeId, folderId])
+  @@index([fileId])
+  @@index([folderId])
+}
+
+/// Anyone-with-the-link access to one file. Only the token's hash is stored.
+model PublicLink {
+  id             String    @id @default(cuid())
+  fileId         String
+  ownerId        String
+  tokenHash      String    @unique
+  passwordHash   String?
+  expiresAt      DateTime?
+  maxDownloads   Int?
+  downloadCount  Int       @default(0)
+  revokedAt      DateTime?
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  file    File         @relation(fields: [fileId], references: [id], onDelete: Cascade)
+  owner   User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  unlocks LinkUnlock[]
+
+  @@index([fileId])
+}
+
+/// Proof that a visitor entered a link's password, held in a cookie (hash stored here).
+model LinkUnlock {
+  id        String     @id @default(cuid())
+  linkId    String
+  tokenHash String     @unique
+  expiresAt DateTime
+  createdAt DateTime   @default(now())
+  link      PublicLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@index([linkId])
+}
+
+/// Outbox of objects to remove from storage. Written in the same transaction
+/// that deletes the metadata, then drained, so a storage outage can't orphan bytes.
+model StorageDeletion {
+  id         String   @id @default(cuid())
+  storageKey String   @unique
+  attempts   Int      @default(0)
+  lastError  String?
+  /// Not before this time: an aborted upload's URL may still be used until it expires.
+  notBefore  DateTime @default(now())
+  createdAt  DateTime @default(now())
+
+  @@index([notBefore])
+}
