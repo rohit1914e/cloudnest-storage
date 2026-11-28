@@ -39,3 +39,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+/src/generated/
+!.env.example
+
+# test output
+/test-results/
+/playwright-report/
+/playwright/.cache/
+.playwright-mcp/
+
+# local object storage emulator data
+/.s3-data/
+/.s3-e2e/
