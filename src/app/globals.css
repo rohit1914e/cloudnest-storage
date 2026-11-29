@@ -1,26 +1,153 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "./shadcn.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, Consolas, monospace;
+  --color-straw: var(--straw);
+  --color-moss: var(--moss);
+  --color-rose: var(--rose);
+  --color-egg: var(--egg);
+  --color-raised: var(--raised);
+  --color-kind-image: var(--kind-image);
+  --color-kind-video: var(--kind-video);
+  --color-kind-audio: var(--kind-audio);
+  --color-kind-pdf: var(--kind-pdf);
+  --color-kind-document: var(--kind-document);
+  --color-kind-text: var(--kind-text);
+  --color-kind-archive: var(--kind-archive);
+  --color-kind-other: var(--kind-other);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/*
+ * CloudNest "Nest at night": warm umber surfaces like woven twigs after dark,
+ * eggshell text, a speckled-egg blue for actions and straw for highlights.
+ * File-type hues are a validated categorical set (dataviz palette validator,
+ * dark mode, surface #211b16: all checks pass).
+ */
+:root,
+.dark {
+  --egg: #8cc7e8;
+  --straw: #dcb56a;
+  --moss: #9cc48a;
+  --rose: #ee8e98;
+  --raised: #2a231c;
+
+  --kind-image: #338ced;
+  --kind-video: #e76624;
+  --kind-audio: #00a888;
+  --kind-pdf: #d28e05;
+  --kind-document: #e24d8b;
+  --kind-text: #0aac23;
+  --kind-archive: #9887ef;
+  --kind-other: #8a7f72;
+
+  --background: #17130f;
+  --foreground: #f0e7d6;
+  --card: #211b16;
+  --card-foreground: #f0e7d6;
+  --popover: #241e18;
+  --popover-foreground: #f0e7d6;
+  --primary: #8cc7e8;
+  --primary-foreground: #0d1d27;
+  --secondary: #2a231c;
+  --secondary-foreground: #f0e7d6;
+  --muted: #2a231c;
+  --muted-foreground: #b0a38e;
+  --accent: #30281f;
+  --accent-foreground: #f0e7d6;
+  --destructive: #ee8e98;
+  --border: rgb(240 231 214 / 10%);
+  --input: rgb(240 231 214 / 15%);
+  --ring: #8cc7e8;
+  --radius: 0.625rem;
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * The strata: storage drawn as layered bands, one per file type. Older versions
+ * and the trash are hatched so they never rely on colour alone.
+ */
+.strata-hatch {
+  background-image: repeating-linear-gradient(135deg, rgb(240 231 214 / 0.5) 0 2px, transparent 2px 6px);
+}
+.strata-hatch-cross {
+  background-image:
+    repeating-linear-gradient(45deg, rgb(240 231 214 / 0.38) 0 2px, transparent 2px 6px),
+    repeating-linear-gradient(135deg, rgb(240 231 214 / 0.38) 0 2px, transparent 2px 6px);
+}
+
+/* Soft glow behind the landing and sign-in pages. */
+.weave {
+  background-image:
+    radial-gradient(ellipse at 15% -10%, rgb(140 199 232 / 0.1), transparent 55%),
+    radial-gradient(ellipse at 110% 110%, rgb(220 181 106 / 0.08), transparent 50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
