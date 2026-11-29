@@ -308,9 +308,9 @@ ALTER TABLE "User" ADD CONSTRAINT "user_quota_holds"
 -- Names: 1-255 characters, no slashes or control characters, no "." or "..",
 -- no leading/trailing whitespace.
 ALTER TABLE "Folder" ADD CONSTRAINT "folder_name_valid"
-  CHECK (char_length("name") BETWEEN 1 AND 255 AND "name" !~ '[/\[:cntrl:]]' AND "name" NOT IN ('.', '..') AND "name" = btrim("name"));
+  CHECK (char_length("name") BETWEEN 1 AND 255 AND strpos("name", '/') = 0 AND strpos("name", chr(92)) = 0 AND "name" !~ '[[:cntrl:]]' AND "name" NOT IN ('.', '..') AND "name" = btrim("name"));
 ALTER TABLE "File" ADD CONSTRAINT "file_name_valid"
-  CHECK (char_length("name") BETWEEN 1 AND 255 AND "name" !~ '[/\[:cntrl:]]' AND "name" NOT IN ('.', '..') AND "name" = btrim("name"));
+  CHECK (char_length("name") BETWEEN 1 AND 255 AND strpos("name", '/') = 0 AND strpos("name", chr(92)) = 0 AND "name" !~ '[[:cntrl:]]' AND "name" NOT IN ('.', '..') AND "name" = btrim("name"));
 
 -- No two live folders (or two live files) with the same name, ignoring case,
 -- in one place. Root items have a NULL parent, hence NULLS NOT DISTINCT.
@@ -363,8 +363,8 @@ ALTER TABLE "PublicLink" ADD CONSTRAINT "link_download_limit"
 -- that are each fine alone (A into B, B into A) can't together create a cycle.
 CREATE FUNCTION folder_prevent_cycle() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE
-  depth integer;
-  found boolean;
+  v_depth integer;
+  v_found boolean;
 BEGIN
   IF NEW."parentId" IS NULL THEN
     RETURN NEW;
@@ -378,11 +378,11 @@ BEGIN
     UNION ALL
     SELECT p.id, p."parentId", a.depth + 1 FROM "Folder" p JOIN ancestors a ON p.id = a."parentId" WHERE a.depth < 1000
   )
-  SELECT bool_or(id = NEW.id), max(depth) INTO found, depth FROM ancestors;
-  IF found THEN
+  SELECT bool_or(a.id = NEW.id), max(a.depth) INTO v_found, v_depth FROM ancestors a;
+  IF v_found THEN
     RAISE EXCEPTION 'folder_cycle: a folder cannot be moved inside itself' USING ERRCODE = 'check_violation';
   END IF;
-  IF depth >= 50 THEN
+  IF v_depth >= 50 THEN
     RAISE EXCEPTION 'folder_too_deep: folders can be nested at most 50 levels' USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
