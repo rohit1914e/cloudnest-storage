@@ -10,8 +10,8 @@ import { clientIp } from "@/lib/rate-limit";
 import { linkCookieName } from "@/lib/link-cookie";
 import { createFolder, renameFolder, moveFolder } from "@/lib/drive/folders";
 import { renameFile, moveFile, trashItem, restoreItem, deleteForever, emptyTrash, restoreVersion, deleteVersion } from "@/lib/drive/files";
-import { shareItem, updateShareRole, removeShare } from "@/lib/drive/shares";
-import { createLink, revokeLink, unlockLink, UNLOCK_HOURS } from "@/lib/drive/links";
+import { shareItem, updateShareRole, removeShare, listShares } from "@/lib/drive/shares";
+import { createLink, revokeLink, unlockLink, listLinks, linkState, UNLOCK_HOURS } from "@/lib/drive/links";
 
 const id = z.string().min(1).max(64);
 const name = z.string().trim().min(1, "Enter a name").max(255);
@@ -177,5 +177,36 @@ export async function unlockLinkAction(token: string, password: string) {
       maxAge: UNLOCK_HOURS * 3600,
     });
     return { message: "Unlocked." };
+  });
+}
+
+/** Who an item is shared with (owner only). */
+export async function listSharesAction(ref: unknown) {
+  return run<{ shares: { id: string; role: "VIEWER" | "EDITOR"; name: string; email: string }[] }>(async () => {
+    const user = await requireUser();
+    const r = item.parse(ref);
+    const shares = await listShares(user.id, { targetType: r.type, targetId: r.id });
+    return { data: { shares: shares.map((s) => ({ id: s.id, role: s.role as "VIEWER" | "EDITOR", name: s.grantee.name, email: s.grantee.email })) } };
+  });
+}
+
+/** A file's public links, without anything that could rebuild the URL. */
+export async function listLinksAction(fileId: string) {
+  return run<{ links: { id: string; state: string; createdAt: string; expiresAt: string | null; maxDownloads: number | null; downloads: number; password: boolean }[] }>(async () => {
+    const user = await requireUser();
+    const links = await listLinks(user.id, id.parse(fileId));
+    return {
+      data: {
+        links: links.map((l) => ({
+          id: l.id,
+          state: linkState(l),
+          createdAt: l.createdAt.toISOString(),
+          expiresAt: l.expiresAt?.toISOString() ?? null,
+          maxDownloads: l.maxDownloads,
+          downloads: l.downloadCount,
+          password: l.passwordHash !== null,
+        })),
+      },
+    };
   });
 }
