@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: cloudnest
+          POSTGRES_PASSWORD: cloudnest
+          POSTGRES_DB: cloudnest
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U cloudnest" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://cloudnest:cloudnest@localhost:5432/cloudnest
+      TEST_DATABASE_URL: postgresql://cloudnest:cloudnest@localhost:5432/cloudnest_test
+      E2E_DATABASE_URL: postgresql://cloudnest:cloudnest@localhost:5432/cloudnest_e2e
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Create test databases
+        run: |
+          psql postgresql://cloudnest:cloudnest@localhost:5432/cloudnest -c "CREATE DATABASE cloudnest_test" -c "CREATE DATABASE cloudnest_e2e"
+          DATABASE_URL=$TEST_DATABASE_URL npx prisma migrate deploy
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          retention-days: 7

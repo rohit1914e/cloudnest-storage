@@ -12,7 +12,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:generate": "prisma generate",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:seed": "tsx --conditions react-server prisma/seed.ts",
+    "screenshots": "node scripts/capture-screenshots.mjs",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "postinstall": "prisma generate"

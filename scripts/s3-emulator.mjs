@@ -1,6 +1,7 @@
 // A local S3-compatible server for development and end-to-end tests (npm package s3-test-server).
 // It enforces signatures and presigned-URL expiry like real S3, so it exercises the same code paths
 // as Cloudflare R2 or Supabase Storage. Usage: node scripts/s3-emulator.mjs --port 4569 --dir .s3-data
+import "dotenv/config";
 import fs from "node:fs";
 import path from "node:path";
 import S3TestServer from "s3-test-server";
