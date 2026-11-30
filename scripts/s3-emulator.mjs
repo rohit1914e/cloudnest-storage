@@ -4,6 +4,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import S3TestServer from "s3-test-server";
+import { PutBucketCorsCommand, S3Client } from "@aws-sdk/client-s3";
 
 const arg = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`);
@@ -24,6 +25,27 @@ const server = new S3TestServer({
   configureBuckets: [{ name: bucket }],
 });
 const { endpoint } = await server.run();
+
+// Browsers PUT uploads straight to storage from the app's origin, so the bucket needs a CORS rule,
+// exactly as a real R2 or S3 bucket does. Origins: APP_ORIGINS="http://localhost:3130,..." (comma separated).
+const origins = (process.env.APP_ORIGINS ?? "http://localhost:3130,http://localhost:3230").split(",");
+const client = new S3Client({
+  endpoint,
+  region: "us-east-1",
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY_ID ?? "cloudnest-dev",
+    secretAccessKey: process.env.S3_SECRET_ACCESS_KEY ?? "cloudnest-dev-secret",
+  },
+});
+await client.send(
+  new PutBucketCorsCommand({
+    Bucket: bucket,
+    CORSConfiguration: {
+      CORSRules: [{ AllowedOrigins: origins, AllowedMethods: ["PUT", "GET", "HEAD"], AllowedHeaders: ["*"], ExposeHeaders: ["ETag"], MaxAgeSeconds: 3000 }],
+    },
+  }),
+);
 console.log(`S3 emulator on ${endpoint}, bucket "${bucket}", data in ${dir}`);
 const stop = async () => {
   await server.close();

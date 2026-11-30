@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { orNotFound } from "@/lib/errors";
 import { listFolder } from "@/lib/drive/folders";
 import { moveTargets } from "@/lib/drive/folders";
 import { formatBytes, formatRelative } from "@/lib/format";
@@ -12,10 +13,12 @@ import { Uploader } from "@/components/app/uploader";
 /** One folder's contents, shared by the top level (My files) and every subfolder. */
 export async function FolderView({ folderId }: { folderId: string | null }) {
   const user = await requireUser(folderId ? `/files/${folderId}` : "/files");
-  const view = await listFolder(user.id, folderId);
+  const view = await orNotFound(listFolder(user.id, folderId));
   const canWrite = view.role !== "VIEWER";
   const targets = view.role === "OWNER" ? await moveTargets(user.id, view.ownerId) : [];
   const empty = view.folders.length === 0 && view.files.length === 0;
+  // The table scroller below is `relative`: its sr-only header cell is absolutely positioned and
+  // would otherwise escape the scroller and widen the whole page on phones.
 
   return (
     <div>
@@ -49,7 +52,7 @@ export async function FolderView({ folderId }: { folderId: string | null }) {
           {canWrite ? "This folder is empty. Drop files above to add some." : "This folder is empty."}
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
+        <div className="relative overflow-x-auto rounded-xl border border-border bg-card">
           <table className="w-full min-w-[34rem] text-sm">
             <thead className="text-left text-xs text-muted-foreground">
               <tr className="border-b border-border">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Download } from "lucide-react";
 import { requireUser } from "@/lib/auth";
+import { orNotFound } from "@/lib/errors";
 import { listVersions } from "@/lib/drive/files";
 import { formatBytes, formatDateTime } from "@/lib/format";
 import { previewMode } from "@/lib/mime";
@@ -17,7 +18,7 @@ export const metadata: Metadata = { title: "File" };
 export default async function FilePage({ params }: PageProps<"/file/[id]">) {
   const { id } = await params;
   const user = await requireUser(`/file/${id}`);
-  const { file, role, versions } = await listVersions(user.id, id);
+  const { file, role, versions } = await orNotFound(listVersions(user.id, id));
   const targets = role === "OWNER" ? await moveTargets(user.id, file.ownerId) : [];
   const back = file.folderId && role === "OWNER" ? `/files/${file.folderId}` : role === "OWNER" ? "/files" : "/shared";
 
@@ -44,7 +45,7 @@ export default async function FilePage({ params }: PageProps<"/file/[id]">) {
         </div>
       </div>
 
-      <Preview mode={previewMode(file.mimeType)} name={file.name} source={{ kind: "owner", fileId: file.id }} downloadHref={`/api/files/${file.id}/content`} />
+      <Preview mode={previewMode(file.mimeType)} name={file.name} source={{ kind: "owner", fileId: file.id, versionId: file.currentVersionId ?? undefined }} downloadHref={`/api/files/${file.id}/content`} />
 
       <section className="mt-10" aria-labelledby="versions">
         <h2 id="versions" className="mb-3 text-xl font-semibold">
